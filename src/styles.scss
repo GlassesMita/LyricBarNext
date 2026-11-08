@@ -8,10 +8,17 @@
 // 行位移不使用 CSS transition，由 rAF 补间直接驱动（帧率无关）。
 
 // 亮暗回退变量（RNPNext 变量缺失时使用；由 theme.js 维护 lbn-light/lbn-dark 类）
+// 词栏高度：原文行 2.2×原文字号；翻译/罗马音行各 1.5×自身字号
+//（--lbn-trans-size / --lbn-romaji-size 由 lyrics.js 按可见性写入，未显示时为 0 自动坍缩；
+//  三者同字号时与旧公式 1.2·F·N + 0.3·F·(N-1) + F 数值完全一致）
 body {
 	--lbn-fallback-bg-rgb: 34, 34, 34;
 	--lbn-fallback-fg: #d4d4d5;
-	--lyric-bar-height: calc(var(--lyric-bar-font-size) * 1.2 * var(--lyric-bar-lines) + var(--lyric-bar-font-size) * 0.3 * (var(--lyric-bar-lines) - 1) + var(--lyric-bar-font-size) * 1);
+	--lyric-bar-height: calc(
+		var(--lyric-bar-font-size) * 2.2 +
+		var(--lbn-romaji-size, 0px) * 1.5 +
+		var(--lbn-trans-size, 0px) * 1.5
+	);
 
 	&.lbn-light {
 		--lbn-fallback-bg-rgb: 255, 255, 255;
@@ -27,6 +34,10 @@ $lbn-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
 .lyric-bar {
 	position: fixed;
+	// 显式钉死盒模型：宽度语义（--lyric-bar-width / calc(--current-line-width + 32px)）
+	// 按"声明宽 = 视觉宽"设计，不依赖本体全局 box-sizing（border-box）；
+	// 行内几何见 .rnp-lyrics-line 的对称注释
+	box-sizing: border-box;
 	width: clamp(200px, var(--lyric-bar-width, 400px), 100vw - var(--sidebar-width, 199px) - 25px);
 	height: var(--lyric-bar-height);
 	z-index: 70;
@@ -108,6 +119,15 @@ $lbn-ease: cubic-bezier(0.22, 1, 0.36, 1);
 			width: max-content !important;
 			max-width: none !important;
 		}
+		// 行内滚动容器一律取内在宽度（max-content 永不被行宽钳制）：
+		// --current-line-width 的测宽与居中/靠右对齐均按文本真实宽度计算，
+		// 超宽行按对齐方向溢出并被词栏裁切。选择器带全路径压过基础
+		// fit-content 规则与本插件/RNPNext 可能注入的同名低优先级规则
+		.rnp-lyrics .rnp-lyrics-line .rnp-lyrics-single-line-wrapper {
+			width: max-content;
+			margin-left: 0;
+			margin-right: 0;
+		}
 		.lyric-bar-inner {
 			-webkit-mask: none !important;
 		}
@@ -177,6 +197,11 @@ $lbn-ease: cubic-bezier(0.22, 1, 0.36, 1);
 		--rnp-accent-color-shade-2: var(--lbn-text-color, var(--lbn-fallback-fg));
 
 		.rnp-lyrics-line {
+			// 显式钉死 content-box：行宽公式 width: calc(100% - 30px) + 左右 padding 30px
+			// 按"内容区 = calc(100% - 30px) = JS 测量的 containerWidth"设计。
+			// 若本体全局为 border-box，内容区会再窄 30px，与滚动位移的测量基准错位，
+			// 表现为超宽行行首被裁、短行整体偏移（1.2.x 实测的对齐 bug 根因之一）
+			box-sizing: content-box;
 			height: var(--lyric-bar-height);
 			width: calc(100% - 30px);
 			max-width: calc(100% - 30px);
@@ -204,6 +229,26 @@ $lbn-ease: cubic-bezier(0.22, 1, 0.36, 1);
 				width: fit-content;
 				white-space: nowrap;
 			}
+		}
+
+		// 原文/翻译/罗马音独立样式：字号变量由 lyrics.js 按可见性写入
+		//（原文即容器字号 --lyric-bar-font-size，翻译/罗马音 0 = 跟随原文），
+		// 斜体/加粗变量由 appearance.js 按配置写入。
+		// 逐字行与原文行互斥渲染，共享同一组原文样式
+		.rnp-lyrics-line-original,
+		.rnp-lyrics-line-karaoke {
+			font-style: var(--lbn-orig-style, normal);
+			font-weight: var(--lbn-orig-weight, normal);
+		}
+		.rnp-lyrics-line-romaji {
+			font-size: var(--lbn-romaji-size, var(--lyric-bar-font-size));
+			font-style: var(--lbn-romaji-style, normal);
+			font-weight: var(--lbn-romaji-weight, normal);
+		}
+		.rnp-lyrics-line-translated {
+			font-size: var(--lbn-trans-size, var(--lyric-bar-font-size));
+			font-style: var(--lbn-trans-style, normal);
+			font-weight: var(--lbn-trans-weight, normal);
 		}
 
 		.rnp-lyrics-line {
@@ -238,13 +283,6 @@ $lbn-ease: cubic-bezier(0.22, 1, 0.36, 1);
 				transform: translateY(0) !important;
 			}
 		}
-
-		&.first-line-bold .rnp-lyrics-line > div:first-child > div {
-			font-weight: bold !important;
-		}
-		&:not(.first-line-bold) .rnp-lyrics-line > div:first-child > div {
-			font-weight: unset !important;
-		}
 	}
 
 	// 文字描边（合并自 LyricBarBlur）
@@ -259,17 +297,29 @@ $lbn-ease: cubic-bezier(0.22, 1, 0.36, 1);
 		-webkit-text-stroke: var(--lbn-ol-width, 0.5px) var(--lbn-ol-color, rgba(0,0,0,1));
 	}
 
-	// 非 adaptive-width 时的对齐
+	// 非 adaptive-width 时的对齐。
+	// 内层行显式 max-content 宽度 + min-width 兜底（选择器带全路径，压过基础规则
+	// 与外部注入的同名规则，text-align/宽度不被外部样式干扰）：
+	//  - 短行（文本宽度 < 行宽）：被 min-width 撑满整行，text-align 正常居左/中/右；
+	//  - 超宽行：宽度 = 文本真实宽度，text-align 不再平移溢出内容，滚动位移
+	//    （translateX 0 → -(超出量)）与靠左时完全一致——起始可见行首、结束可见行尾，
+	//    三种对齐行为统一
 	&:not(.adaptive-width) {
-		.rnp-lyrics-single-line-wrapper {
+		.rnp-lyrics .rnp-lyrics-line .rnp-lyrics-single-line-wrapper {
 			min-width: 100%;
+			margin-left: 0;
+			margin-right: 0;
 			> * {
+				width: max-content;
 				min-width: 100%;
 			}
 		}
-		&.text-align-left .rnp-lyrics-single-line-wrapper > * { text-align: left; }
-		&.text-align-center .rnp-lyrics-single-line-wrapper > * { text-align: center; }
-		&.text-align-right .rnp-lyrics-single-line-wrapper > * { text-align: right; }
+		&.text-align-left .rnp-lyrics .rnp-lyrics-line .rnp-lyrics-single-line-wrapper > * { text-align: left; }
+		&.text-align-center .rnp-lyrics .rnp-lyrics-line .rnp-lyrics-single-line-wrapper > * { text-align: center; }
+		&.text-align-right .rnp-lyrics .rnp-lyrics-line .rnp-lyrics-single-line-wrapper > * { text-align: right; }
+		// 间奏点跟随对齐（fit-content 块用 auto 外边距定位）
+		&.text-align-center .rnp-interlude-inner { margin-inline: auto; transform-origin: center; }
+		&.text-align-right .rnp-interlude-inner { margin-left: auto; transform-origin: center; }
 	}
 
 	.lyric-bar-resizer {

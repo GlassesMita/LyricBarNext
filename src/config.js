@@ -61,6 +61,16 @@ export const defaultConfig = {
 	firstLineBold: false,
 	textAlign: 'left',            // left | center | right
 
+	// ---- 翻译/罗马音独立样式（0 号字 = 跟随原文字号）----
+	originalItalic: false,        // 原文斜体（字号即上方 fontSize）
+	originalBold: false,          // 原文加粗（旧配置 firstLineBold 自动迁移至此）
+	translationFontSize: 0,       // 翻译字号 px
+	translationItalic: false,
+	translationBold: false,
+	romajiFontSize: 0,            // 罗马音字号 px
+	romajiItalic: false,
+	romajiBold: false,
+
 	// ---- 字体（LyricBarBlur）----
 	fontMode: 'default',          // default | rnp: 跟随 RNPNext 字体 | custom
 	customFonts: '"SDK_SC_Web 85W"',
@@ -157,7 +167,11 @@ export function getConfig() {
 	migrateLegacy(cfg);
 	try {
 		const saved = JSON.parse(localStorage.getItem(KEY));
-		if (saved && typeof saved === 'object') Object.assign(cfg, saved);
+		if (saved && typeof saved === 'object') {
+			// 旧"加粗原文"（firstLineBold）迁移到 originalBold；firstLineBold 保留为兼容键
+			if (saved.firstLineBold && saved.originalBold === undefined) saved.originalBold = true;
+			Object.assign(cfg, saved);
+		}
 	} catch (e) { /* ignore */ }
 	cached = cfg;
 	return { ...cached };

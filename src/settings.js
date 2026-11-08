@@ -206,8 +206,6 @@ export function Settings(props) {
 
 					<Section title='文字'>
 						<Stack direction='row' spacing={2}>
-							<SliderItem label='字体大小 (px)' value={c.fontSize} min={10} max={50} marks={[{ value: 20 }]}
-								onChange={(v) => set({ fontSize: v })} />
 							<SliderItem label='文字不透明度 (%)' value={Math.round(c.textTrans * 100)} min={10} max={100}
 								onChange={(v) => set({ textTrans: v / 100 })} />
 						</Stack>
@@ -246,8 +244,39 @@ export function Settings(props) {
 							<SwitchItem label='显示翻译' value={c.showTranslation} onChange={(v) => set({ showTranslation: v })} />
 							<SwitchItem label='显示罗马音' value={c.showRomaji} onChange={(v) => set({ showRomaji: v })} />
 							<SwitchItem label='逐字歌词（与 RNPNext 相同的动画时序）' value={c.useKaraokeLyrics} onChange={(v) => set({ useKaraokeLyrics: v })} />
-							<SwitchItem label='加粗原文' value={c.firstLineBold} onChange={(v) => set({ firstLineBold: v })} />
 						</FormGroup>
+						{/* 原文/翻译/罗马音独立样式（后两者的字号 0 = 跟随原文；翻译/罗马音需先开启对应显示开关） */}
+						<Stack direction='row' spacing={4} flexWrap='wrap'>
+							<div style={{ minWidth: 230 }}>
+								<Typography variant='body2' style={{ fontWeight: 'bold' }}>原文样式</Typography>
+								<SliderItem label='字号 (px)' value={c.fontSize} min={10} max={50} marks={[{ value: 20 }]}
+									onChange={(v) => set({ fontSize: v })} />
+								<Stack direction='row'>
+									<SwitchItem label='斜体' value={c.originalItalic} onChange={(v) => set({ originalItalic: v })} />
+									<SwitchItem label='加粗' value={c.originalBold} onChange={(v) => set({ originalBold: v })} />
+								</Stack>
+							</div>
+							<div style={{ minWidth: 230 }}>
+								<Typography variant='body2' style={{ fontWeight: 'bold' }}>翻译样式</Typography>
+								<SliderItem label='字号 (0 = 跟随原文)' value={c.translationFontSize ?? 0} min={0} max={50}
+									marks={[{ value: 0 }]}
+									onChange={(v) => set({ translationFontSize: v })} />
+								<Stack direction='row'>
+									<SwitchItem label='斜体' value={c.translationItalic} onChange={(v) => set({ translationItalic: v })} />
+									<SwitchItem label='加粗' value={c.translationBold} onChange={(v) => set({ translationBold: v })} />
+								</Stack>
+							</div>
+							<div style={{ minWidth: 230 }}>
+								<Typography variant='body2' style={{ fontWeight: 'bold' }}>罗马音样式</Typography>
+								<SliderItem label='字号 (0 = 跟随原文)' value={c.romajiFontSize ?? 0} min={0} max={50}
+									marks={[{ value: 0 }]}
+									onChange={(v) => set({ romajiFontSize: v })} />
+								<Stack direction='row'>
+									<SwitchItem label='斜体' value={c.romajiItalic} onChange={(v) => set({ romajiItalic: v })} />
+									<SwitchItem label='加粗' value={c.romajiBold} onChange={(v) => set({ romajiBold: v })} />
+								</Stack>
+							</div>
+						</Stack>
 						<SliderItem label='歌词全局偏移 (ms)' value={c.globalOffset ?? 0} min={-5000} max={5000} step={50}
 							onChange={(v) => set({ globalOffset: v })} />
 					</Section>

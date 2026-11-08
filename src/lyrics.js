@@ -21,6 +21,12 @@ const safeInt = (v) => {
 	return Number.isFinite(n) ? n : 0;
 };
 
+// 翻译/罗马音字号解析：配置值 <= 0（或非法）时跟随原文字号
+const subFontSize = (v, mainSize) => {
+	const n = safeInt(v);
+	return n > 0 ? n : mainSize;
+};
+
 export function Lyrics(props) {
 	const containerRef = useRef(null);
 	const lineEls = useRef(new Map());      // index -> DOM
@@ -71,11 +77,16 @@ export function Lyrics(props) {
 
 	const cfg = getConfig();
 	const [fontSize, setFontSize] = useState(parseInt(cfg.fontSize));
+	const [translationFontSize, setTranslationFontSize] = useState(subFontSize(cfg.translationFontSize, parseInt(cfg.fontSize)));
+	const [romajiFontSize, setRomajiFontSize] = useState(subFontSize(cfg.romajiFontSize, parseInt(cfg.fontSize)));
 	const [showTranslation, setShowTranslation] = useState(!!cfg.showTranslation);
 	const [showRomaji, setShowRomaji] = useState(!!cfg.showRomaji);
 	const [useKaraokeLyrics, setUseKaraokeLyrics] = useState(!!cfg.useKaraokeLyrics);
-	const [firstLineBold, setFirstLineBold] = useState(!!cfg.firstLineBold);
 	const [adaptiveWidth, setAdaptiveWidth] = useState(!!cfg.adaptiveWidth);
+	// 原文/翻译/罗马音的斜体/加粗经 CSS 变量直接生效（不走 React 重渲染），
+	// 但会改变字形宽度 → 记录样式键，变化时触发 recalcCounter 让行组件重测宽度
+	const styleKeyOf = (c) => [c.originalItalic, c.originalBold, c.translationItalic, c.translationBold, c.romajiItalic, c.romajiBold].map((v) => !!v).join(',');
+	const styleKeyRef = useRef(styleKeyOf(cfg));
 
 	const shouldTransit = useRef(true);
 
@@ -122,19 +133,31 @@ export function Lyrics(props) {
 		}
 	}, []);
 
+	// 字号体系：原文字号 + 翻译/罗马音独立字号（0 = 跟随原文）。
+	// --lbn-trans-size / --lbn-romaji-size 在对应行未显示时写 0，
+	// 使 --lyric-bar-height 公式（见 styles.scss）自动坍缩为仅可见行参与计算
 	useEffect(() => {
 		document.body.style.setProperty('--lyric-bar-font-size', fontSize + 'px');
 		document.body.style.setProperty('--lyric-bar-lines', ((hasTranslation && showTranslation) + (hasRomaji && showRomaji) + 1));
-	}, [hasTranslation, hasRomaji, showTranslation, showRomaji, fontSize]);
+		document.body.style.setProperty('--lbn-trans-size', (hasTranslation && showTranslation) ? `${translationFontSize}px` : '0px');
+		document.body.style.setProperty('--lbn-romaji-size', (hasRomaji && showRomaji) ? `${romajiFontSize}px` : '0px');
+	}, [hasTranslation, hasRomaji, showTranslation, showRomaji, fontSize, translationFontSize, romajiFontSize]);
 
 	// 统一配置变化 → 更新歌词相关项
 	useEffect(() => onConfigChange((c) => {
-		setFontSize(safeInt(c.fontSize) || 20);
+		const fs = safeInt(c.fontSize) || 20;
+		setFontSize(fs);
+		setTranslationFontSize(subFontSize(c.translationFontSize, fs));
+		setRomajiFontSize(subFontSize(c.romajiFontSize, fs));
 		setShowTranslation(!!c.showTranslation);
 		setShowRomaji(!!c.showRomaji);
 		setUseKaraokeLyrics(!!c.useKaraokeLyrics);
-		setFirstLineBold(!!c.firstLineBold);
 		setAdaptiveWidth(!!c.adaptiveWidth);
+		const sk = styleKeyOf(c);
+		if (sk !== styleKeyRef.current) {
+			styleKeyRef.current = sk;
+			setRecalcCounter(+new Date()); // 斜体/加粗改变字形宽度，触发行宽重测
+		}
 		const off = safeInt(c.globalOffset);
 		if (off !== globalOffset) {
 			setGlobalOffset(off);
@@ -157,7 +180,7 @@ export function Lyrics(props) {
 			heights.push(item.clientHeight);
 		}
 		heightOfItems.current = heights;
-	}, [lyrics, containerWidth, fontSize, showTranslation, hasTranslation, showRomaji, hasRomaji, useKaraokeLyrics, recalcCounter]);
+	}, [lyrics, containerWidth, fontSize, translationFontSize, romajiFontSize, showTranslation, hasTranslation, showRomaji, hasRomaji, useKaraokeLyrics, recalcCounter]);
 
 	// ---- 行位移：行切换时一次性写入目标 transform，由合成器按非线性缓动插值 ----
 	// 注意：visibility 是可继承属性，盲目重写会让整棵子树（数千个逐字 span）样式重算，
@@ -252,7 +275,7 @@ export function Lyrics(props) {
 	}, [
 		currentLineForScrolling,
 		containerHeight, containerWidth,
-		fontSize,
+		fontSize, translationFontSize, romajiFontSize,
 		showTranslation, showRomaji, useKaraokeLyrics,
 		recalcCounter,
 		lyrics,
@@ -286,6 +309,16 @@ export function Lyrics(props) {
 			window.removeEventListener('recalc-lyrics', onRecalc);
 		}
 	});
+
+	// Web 字体异步就绪后行宽会变化（自定义字体尤甚），强制重测一次，
+	// 避免自适应宽度按加载前的回退字体测量导致词栏偏窄、行首/行尾被裁
+	useEffect(() => {
+		let cancelled = false;
+		document.fonts?.ready?.then(() => {
+			if (!cancelled) setRecalcCounter(+new Date());
+		});
+		return () => { cancelled = true; };
+	}, []);
 
 	const onPlayStateChange = (id, state) => {
 		lastProgressAt.current = Date.now();
@@ -403,7 +436,7 @@ export function Lyrics(props) {
 	return (
 		<>
 			<div
-				className={`rnp-lyrics ${isPureMusic ? 'pure-music' : ''} ${firstLineBold ? 'first-line-bold' : ''}`}
+				className={`rnp-lyrics ${isPureMusic ? 'pure-music' : ''}`}
 				ref={containerRef}
 				style={{
 					fontSize: `${fontSize}px`,
@@ -422,6 +455,9 @@ export function Lyrics(props) {
 						registerEl={setLineEl}
 						getCurrentTime={getCurrentTime}
 						fontSize={fontSize}
+						translationFontSize={translationFontSize}
+						romajiFontSize={romajiFontSize}
+						recalcCounter={recalcCounter}
 						containerWidth={containerWidth}
 						adaptiveWidth={adaptiveWidth}
 						setCurrentLineWidth={setCurrentLineWidth}
@@ -460,7 +496,7 @@ const Line = React.memo(function Line(props) {
 			}
 			props.setCurrentLineWidth(maxWidth);
 		}
-	}, [props.currentLine, props.adaptiveWidth, props.useKaraokeLyrics, props.showRomaji, props.showTranslation, props.fontSize]);
+	}, [props.currentLine, props.adaptiveWidth, props.useKaraokeLyrics, props.showRomaji, props.showTranslation, props.fontSize, props.translationFontSize, props.romajiFontSize, props.recalcCounter]);
 
 	return (
 		<div
@@ -496,7 +532,7 @@ const Line = React.memo(function Line(props) {
 	)
 }, (p, q) => {
 	if (p.line !== q.line || p.id !== q.id) return false;
-	for (const k of ['seekCounter', 'playState', 'showTranslation', 'showRomaji', 'useKaraokeLyrics', 'fontSize', 'containerWidth', 'adaptiveWidth', 'registerEl', 'setCurrentLineWidth', 'getCurrentTime']) {
+	for (const k of ['seekCounter', 'playState', 'showTranslation', 'showRomaji', 'useKaraokeLyrics', 'fontSize', 'translationFontSize', 'romajiFontSize', 'recalcCounter', 'containerWidth', 'adaptiveWidth', 'registerEl', 'setCurrentLineWidth', 'getCurrentTime']) {
 		if (p[k] !== q[k]) return false;
 	}
 	// 当前行 ±3 行以内始终重渲染；窗口外的行跳过

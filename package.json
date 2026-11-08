@@ -5,7 +5,7 @@
   "scripts": {
     "build": "webpack --mode=production --node-env=production && cp dist/main.js main.js && cp dist/manifest.json manifest.json && cp dist/preview.jpg preview.jpg",
     "build:dev": "webpack --mode=development",
-    "pack": "powershell -NoProfile -Command \"Compress-Archive -Path dist/manifest.json,dist/main.js,dist/preview.jpg -DestinationPath dist/LyricBarNext.plugin.zip -Force\" && powershell -NoProfile -Command \"Move-Item dist/LyricBarNext.plugin.zip dist/LyricBarNext-1.2.0.plugin -Force\""
+    "pack": "powershell -NoProfile -Command \"Compress-Archive -Path dist/manifest.json,dist/main.js,dist/preview.jpg -DestinationPath dist/LyricBarNext.plugin.zip -Force\" && powershell -NoProfile -Command \"Move-Item dist/LyricBarNext.plugin.zip dist/LyricBarNext-1.3.0.plugin -Force\""
   },
   "devDependencies": {
     "@babel/core": "^7.20.5",

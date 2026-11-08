@@ -84,6 +84,14 @@ export function applyAppearance() {
 	s.setProperty('--lbn-ol-width', `${Number(c.textOlWidth) || 0}px`);
 	s.setProperty('--lbn-ol-color', `rgba(${c.textOlRed | 0}, ${c.textOlGreen | 0}, ${c.textOlBlue | 0}, ${clamp01(c.textOlTrans)})`);
 
+	// ---- 原文/翻译/罗马音独立样式（字号由 lyrics.js/容器写入，此处管斜体/加粗）----
+	s.setProperty('--lbn-orig-style', c.originalItalic ? 'italic' : 'normal');
+	s.setProperty('--lbn-orig-weight', c.originalBold ? 'bold' : 'normal');
+	s.setProperty('--lbn-trans-style', c.translationItalic ? 'italic' : 'normal');
+	s.setProperty('--lbn-trans-weight', c.translationBold ? 'bold' : 'normal');
+	s.setProperty('--lbn-romaji-style', c.romajiItalic ? 'italic' : 'normal');
+	s.setProperty('--lbn-romaji-weight', c.romajiBold ? 'bold' : 'normal');
+
 	// ---- 字体 ----
 	let font = '';
 	if (c.fontMode === 'custom') {
